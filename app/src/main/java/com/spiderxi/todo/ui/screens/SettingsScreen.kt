@@ -226,7 +226,7 @@ fun SettingsScreen(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "待办提醒 1.2.0",
+                            text = "待办提醒 1.3.0",
                             style = MaterialTheme.typography.titleMedium,
                             color = Ink,
                         )

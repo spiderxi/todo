@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.provider.CalendarContract
 import androidx.core.content.ContextCompat
 import com.spiderxi.todo.data.Task
+import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -26,6 +27,8 @@ data class CalendarSyncResult(
  */
 object CalendarEventManager {
     const val EVENT_DURATION_MINUTES = 30L
+    private const val MIUI_AGENDA_INFO_NAME = "agenda_info"
+    private const val MIUI_NEED_ALARM_KEY = "need_alarm"
 
     fun requiredPermissions(): Array<String> = arrayOf(
         Manifest.permission.READ_CALENDAR,
@@ -54,11 +57,12 @@ object CalendarEventManager {
             ?: return CalendarSyncResult(false, error = "请选择日历事件时间")
 
         val resolver = context.contentResolver
-        val calendarId = findWritableCalendarId(context)
+        val calendar = findWritableCalendar(context)
             ?: return CalendarSyncResult(
                 false,
                 error = "没有可写入的系统日历，请先在系统日历中创建日历或登录账号",
             )
+        val calendarId = calendar.id
 
         val zoneId = ZoneId.systemDefault()
         val startMillis = LocalDate.ofEpochDay(dueDate)
@@ -85,6 +89,7 @@ object CalendarEventManager {
             put(CalendarContract.Events.EVENT_END_TIMEZONE, TimeZone.getDefault().id)
             put(CalendarContract.Events.ALL_DAY, 0)
             put(CalendarContract.Events.HAS_ALARM, 1)
+            put(CalendarContract.Events.HAS_EXTENDED_PROPERTIES, 1)
         }
 
         return try {
@@ -112,6 +117,15 @@ object CalendarEventManager {
                     error = "系统日历没有接受提醒设置",
                 )
             }
+            // MIUI/HyperOS keeps its "闹钟提醒" switch in an extended property
+            // instead of reading Reminders.METHOD_ALARM. CalendarProvider only
+            // accepts the write with the sync-adapter query parameters.
+            ensureMiuiAlarmProperty(
+                context = context,
+                eventId = eventId,
+                accountName = calendar.accountName,
+                accountType = calendar.accountType,
+            )
             CalendarSyncResult(success = true, eventId = eventId)
         } catch (_: SecurityException) {
             CalendarSyncResult(false, error = "没有系统日历权限")
@@ -195,7 +209,144 @@ object CalendarEventManager {
         return false
     }
 
-    private fun findWritableCalendarId(context: Context): Long? {
+    /**
+     * Enables the MIUI/HyperOS calendar "闹钟提醒" switch for an already-created
+     * event. Used for events created before this extended property was written.
+     */
+    fun upgradeExistingEventAlarm(context: Context, eventId: Long): Boolean {
+        if (eventId <= 0L || !hasPermissions(context)) return false
+        return runCatching {
+            val account = queryEventCalendarAccount(context, eventId) ?: return false
+            context.contentResolver.update(
+                ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId),
+                ContentValues().apply {
+                    put(CalendarContract.Events.HAS_EXTENDED_PROPERTIES, 1)
+                },
+                null,
+                null,
+            )
+            ensureMiuiAlarmProperty(
+                context = context,
+                eventId = eventId,
+                accountName = account.accountName,
+                accountType = account.accountType,
+            )
+        }.getOrDefault(false)
+    }
+
+    private fun ensureMiuiAlarmProperty(
+        context: Context,
+        eventId: Long,
+        accountName: String,
+        accountType: String,
+    ): Boolean {
+        if (accountName.isBlank() || accountType.isBlank()) return false
+        val resolver = context.contentResolver
+        return runCatching {
+            val writeUri = CalendarContract.ExtendedProperties.CONTENT_URI
+                .buildUpon()
+                .appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
+                .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_NAME, accountName)
+                .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_TYPE, accountType)
+                .build()
+            var propertyId: Long? = null
+            var currentValue: String? = null
+            resolver.query(
+                CalendarContract.ExtendedProperties.CONTENT_URI,
+                arrayOf(
+                    CalendarContract.ExtendedProperties._ID,
+                    CalendarContract.ExtendedProperties.VALUE,
+                ),
+                "${CalendarContract.ExtendedProperties.EVENT_ID} = ? AND " +
+                    "${CalendarContract.ExtendedProperties.NAME} = ?",
+                arrayOf(eventId.toString(), MIUI_AGENDA_INFO_NAME),
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    propertyId = cursor.getLong(0)
+                    currentValue = cursor.getString(1)
+                }
+            }
+
+            val targetValue = mergeAgendaInfo(currentValue)
+            if (propertyId != null) {
+                if (currentValue != targetValue) {
+                    val updated = resolver.update(
+                        ContentUris.withAppendedId(writeUri, propertyId!!),
+                        ContentValues().apply {
+                            put(CalendarContract.ExtendedProperties.VALUE, targetValue)
+                        },
+                        null,
+                        null,
+                    )
+                    if (updated == 0) return@runCatching false
+                }
+            } else {
+                val inserted = resolver.insert(
+                    writeUri,
+                    ContentValues().apply {
+                        put(CalendarContract.ExtendedProperties.EVENT_ID, eventId)
+                        put(CalendarContract.ExtendedProperties.NAME, MIUI_AGENDA_INFO_NAME)
+                        put(CalendarContract.ExtendedProperties.VALUE, targetValue)
+                    },
+                )
+                if (inserted == null) return@runCatching false
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun mergeAgendaInfo(existingValue: String?): String {
+        val json = runCatching { JSONObject(existingValue.orEmpty()) }
+            .getOrNull()
+            ?: JSONObject()
+        json.put(MIUI_NEED_ALARM_KEY, true)
+        return json.toString()
+    }
+
+    private fun queryEventCalendarAccount(
+        context: Context,
+        eventId: Long,
+    ): CalendarCandidate? {
+        var calendarId: Long? = null
+        context.contentResolver.query(
+            ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId),
+            arrayOf(CalendarContract.Events.CALENDAR_ID),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                calendarId = cursor.getLong(0).takeIf { it > 0L }
+            }
+        }
+        val id = calendarId ?: return null
+        var result: CalendarCandidate? = null
+        context.contentResolver.query(
+            ContentUris.withAppendedId(CalendarContract.Calendars.CONTENT_URI, id),
+            arrayOf(
+                CalendarContract.Calendars._ID,
+                CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+                CalendarContract.Calendars.ACCOUNT_NAME,
+                CalendarContract.Calendars.ACCOUNT_TYPE,
+            ),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                result = CalendarCandidate(
+                    id = cursor.getLong(0),
+                    displayName = cursor.getString(1).orEmpty(),
+                    accountName = cursor.getString(2).orEmpty(),
+                    accountType = cursor.getString(3).orEmpty(),
+                )
+            }
+        }
+        return result
+    }
+
+    private fun findWritableCalendar(context: Context): CalendarCandidate? {
         val candidates = queryWritableCalendars(context, visibleOnly = true)
             .ifEmpty { queryWritableCalendars(context, visibleOnly = false) }
         return candidates
@@ -204,7 +355,6 @@ object CalendarEventManager {
                     .thenBy { it.displayName.lowercase() },
             )
             .firstOrNull()
-            ?.id
     }
 
     private fun queryWritableCalendars(

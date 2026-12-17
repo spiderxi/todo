@@ -3,7 +3,7 @@
 一个按参考界面风格实现的 Android 待办 App。底部固定三个入口：**待办**、**日历**、**设置**。每个任务提供两种互相独立的提醒方式：
 
 - **通知提醒**：按待办日期和通知时间，由 App 通过 `AlarmManager` 精确触发通知；支持全屏通知页、直接完成任务、稍后 10 分钟提醒。
-- **日历事件提醒**：单独选择事件日期和时分，通过 `CalendarContract` 写入系统日历并添加开始时刻的 `ALARM` 提醒；由系统日历负责提醒。需要系统日历读写权限。
+- **日历事件提醒**：单独选择事件日期和时分，通过 `CalendarContract` 写入系统日历并添加开始时刻的 `ALARM` 提醒；在 MIUI/HyperOS 上还会写入扩展属性，开启日历事件详情里的「闹钟提醒」开关。由系统日历负责提醒，需要系统日历读写权限。
 
 任务、分组和设置只保存在本机 SQLite / SharedPreferences 中；开启日历事件提醒时会把事件写入系统日历。App 不申请网络权限，也不会上传数据。
 
@@ -59,6 +59,9 @@
 
 - 使用 `CalendarContract` 写入系统日历，事件开始时间为选定的日期和时分，默认持续 30 分钟。
 - 事件自带一个 `minutes = 0`、`METHOD_ALARM` 的提醒，到点由系统日历响铃/提醒；不是 App 自己发的通知。
+- 同时设置 `Events.HAS_EXTENDED_PROPERTIES = 1`，并写入 `NAME = "agenda_info"`、`VALUE = "{\"need_alarm\":true}"` 的 `ExtendedProperties`，让 MIUI/HyperOS 日历详情里的「闹钟提醒」开关保持开启。其他系统日历会忽略这个厂商扩展字段。
+- 写入 `ExtendedProperties` 时使用 `CalendarContract.CALLER_IS_SYNCADAPTER = true`，并带上事件所在日历的 `account_name` / `account_type`；这是 Android CalendarProvider 允许普通 App 写入扩展属性表的必要条件。
+- 升级到 1.3.0 后，首次回到 App 且已有日历权限时，会为之前创建的日历事件自动补写上述扩展属性；也可以在 App 里重新保存一次任务。
 - 自动选择一个可写且可见的系统日历，优先本机/本地日历；没有可写日历时会提示并关闭该任务的日历事件提醒。
 - 编辑任务时更新已有事件；关闭日历事件、删除任务或把任务标记完成时，会一并删除对应的系统日历事件。
 - 日历事件和通知提醒互相独立：可以只开一种，也可以同时开启。
@@ -171,6 +174,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 - 没有统一的每日汇总提醒。只有设置了通知时间的任务才触发通知提醒，只有设置了日历事件时间的任务才写入系统日历；未设置对应时间的任务不会用该方式提醒。
 - 系统时钟 App 里的闹钟无法由第三方 App 可靠地静默写入，因此没有接入系统时钟；「日历事件提醒」接入的是系统日历，不是系统时钟。
+- MIUI/HyperOS 日历里的「闹钟提醒」依赖厂商扩展属性 `agenda_info`，其他厂商日历一般只展示标准的「提醒」。App 未改动系统日历里的「倒计时提醒」开关。
 - 日历事件默认持续 30 分钟，提醒时间为事件开始时刻；写入目标为系统日历中第一个可写且可见的日历，优先本机日历。
 - 系统日历事件在任务完成、删除任务或关闭日历事件时会被删除；再次取消完成时，如果日历事件提醒仍开启，会重新创建事件。
 - 如果在系统日历里手工修改了事件，之后在 App 里再次保存任务时，App 会按任务内容更新该事件。
@@ -191,11 +195,19 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - 数据库版本升级到 3，任务表新增日历事件开关、事件日期、事件时间、系统日历事件 ID 四个字段。
 - 建议卸载旧版本后直接安装 1.2.0；旧版的通知/闹钟偏好不保证继续保留。
 
+## 1.3.0 说明
+
+- 修复日历事件在 MIUI/HyperOS 上「闹钟提醒」开关未开启的问题：为事件补写 `HAS_EXTENDED_PROPERTIES` 以及 `ExtendedProperties` 中的 `agenda_info = {"need_alarm":true}`。
+- 扩展属性按 CalendarProvider 要求使用 sync adapter 模式写入，并携带事件所在日历的账号信息。
+- 1.2.0 已创建的日历事件会在升级后首次打开 App、且已授予日历权限时自动补写；也可以在 App 里重新保存一次任务。
+- 仍然不操作系统时钟闹钟，事件仍由系统日历负责提醒。
+
 ## 验证记录
 
 - `./gradlew assembleDebug testDebugUnitTest lintDebug` 通过：11 个 JVM 单测全部通过，Lint 0 error（2 条提示：Compose BOM 有更新版本、`mipmap-anydpi-v26` 目录可合并）。
 - Android 15（API 35，arm64）模拟器实测：通知权限和日历权限弹窗、通知测试、任务通知提醒、锁屏全屏通知提醒、完成与稍后 10 分钟调度。
 - 系统日历实测：保存带日历事件提醒的任务后，系统日历 `events` 中出现正确标题、描述、起止时间的事件，`reminders` 中出现 `minutes=0`、`method=4`（`ALARM`）的提醒；重复保存不会产生重复事件；关闭日历事件或完成任务后，对应事件和提醒都会被删除。
+- 1.3.0 扩展属性实测：已有事件的 `hasExtendedProperties=1`，`extendedproperties` 中出现 `event_id=3`、`name=agenda_info`、`value={"need_alarm":true}`；删除该扩展属性后重新保存任务会重建且只保留一条；首次启动升级时能自动补写已有事件的属性。
 - 1.1.0 功能回归：管理分组中新增分组、删除带任务的分组后任务迁移、删除到只剩一个分组时删除按钮禁用；把完成时间改到 31 天前再重新打开 App，确认超期已完成任务被自动清理；任务卡片上的低优先级/高优先级旗帜均已验证。
 
 ## 开发说明
@@ -203,3 +215,4 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - 核心时间计算集中在 `ReminderTime`，不依赖 Android API，便于单测；修改闹钟逻辑时先补充 `ReminderTimeTest`。
 - 修改数据库字段时需要同时更新 `TodoDatabase`、`TodoRepository` 和 `Task`，并提升 `DB_VERSION` 补充迁移。
 - 修改权限或 Android 版本相关逻辑时，重点回归 Android 12（精确闹钟）、Android 13（通知权限）、Android 14（全屏 Intent）和电池优化设置。
+- MIUI/HyperOS 的「闹钟提醒」开关读取 `CalendarContract.ExtendedProperties` 中 `NAME = "agenda_info"` 的 JSON，`need_alarm` 为 `true` 时开启。更新该属性时要保留 JSON 中其他已有键。

@@ -81,6 +81,7 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
             loadData()
             refreshPermissions()
             withContext(Dispatchers.IO) {
+                upgradeCalendarAlarmFlagsIfNeeded()
                 app.scheduler.refreshAll(_tasks.value)
             }
         }
@@ -387,5 +388,25 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
         if (selectedGroup !in groups) {
             _selectedGroup.value = groups.firstOrNull() ?: INITIAL_GROUPS.first()
         }
+    }
+
+    private fun upgradeCalendarAlarmFlagsIfNeeded() {
+        if (settingsStore.isCalendarAlarmUpgradeDone()) return
+        val calendarTasks = repository.getAllTasks().filter { task ->
+            task.calendarEventEnabled &&
+                !task.completed &&
+                (task.calendarEventId ?: 0L) > 0L
+        }
+        if (calendarTasks.isEmpty()) {
+            settingsStore.markCalendarAlarmUpgradeDone()
+            return
+        }
+        if (!CalendarEventManager.hasPermissions(app)) return
+        calendarTasks.forEach { task ->
+            task.calendarEventId?.let { eventId ->
+                CalendarEventManager.upgradeExistingEventAlarm(app, eventId)
+            }
+        }
+        settingsStore.markCalendarAlarmUpgradeDone()
     }
 }

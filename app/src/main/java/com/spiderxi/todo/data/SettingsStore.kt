@@ -24,10 +24,18 @@ class SettingsStore(context: Context) {
             .apply()
     }
 
+    fun isCalendarAlarmUpgradeDone(): Boolean =
+        prefs.getBoolean(KEY_CALENDAR_ALARM_UPGRADE_DONE, false)
+
+    fun markCalendarAlarmUpgradeDone() {
+        prefs.edit().putBoolean(KEY_CALENDAR_ALARM_UPGRADE_DONE, true).apply()
+    }
+
     private companion object {
         const val KEY_NOTIFICATION_ENABLED = "notification_reminders_enabled"
         const val KEY_HIDE_DETAILS = "hide_details"
         const val KEY_SHOW_COMPLETED = "show_completed"
         const val KEY_SORT_MODE = "sort_mode"
+        const val KEY_CALENDAR_ALARM_UPGRADE_DONE = "calendar_alarm_upgrade_done"
     }
 }
