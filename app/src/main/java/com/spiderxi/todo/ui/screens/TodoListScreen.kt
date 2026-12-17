@@ -1,6 +1,5 @@
 package com.spiderxi.todo.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -28,13 +28,13 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -56,11 +56,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.spiderxi.todo.data.AppSettings
-import com.spiderxi.todo.data.DEFAULT_GROUPS
 import com.spiderxi.todo.data.PermissionState
 import com.spiderxi.todo.data.SortMode
 import com.spiderxi.todo.data.Task
@@ -115,15 +112,8 @@ fun TodoListScreen(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = { showMenu = true }) {
-                Icon(
-                    imageVector = Icons.Rounded.Menu,
-                    contentDescription = "更多视图",
-                    tint = Ink,
-                )
-            }
             Text(
-                text = "收集箱",
+                text = "待办事项",
                 style = MaterialTheme.typography.headlineMedium,
                 color = Ink,
             )
@@ -302,6 +292,7 @@ fun TodoListScreen(
             groups = groups,
             onDismiss = { showGroupManager = false },
             onDelete = onDeleteGroup,
+            onAdd = onAddGroup,
         )
     }
 }
@@ -434,7 +425,9 @@ private fun GroupManagerDialog(
     groups: List<String>,
     onDismiss: () -> Unit,
     onDelete: (String) -> Unit,
+    onAdd: (String) -> Unit,
 ) {
+    var newGroupName by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
@@ -443,37 +436,66 @@ private fun GroupManagerDialog(
         text = {
             Column {
                 Text(
-                    text = "默认分组不可删除。删除自定义分组后，其中的待办会移到“日常”。",
+                    text = "所有分组都可以删除，但至少要保留一个分组。删除后，其中的待办会移到另一个分组。",
                     style = MaterialTheme.typography.bodySmall,
                     color = Muted,
-                    modifier = Modifier.padding(bottom = 8.dp),
+                    modifier = Modifier.padding(bottom = 10.dp),
                 )
-                groups.forEach { group ->
-                    val isDefault = group in DEFAULT_GROUPS
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = newGroupName,
+                        onValueChange = { newGroupName = it },
+                        placeholder = { Text("新分组名称") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            val name = newGroupName.trim()
+                            if (name.isNotEmpty()) {
+                                newGroupName = ""
+                                onAdd(name)
+                            }
+                        },
+                        enabled = newGroupName.isNotBlank(),
+                        shape = RoundedCornerShape(14.dp),
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Text("添加")
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    groups.forEach { group ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Text(
                                 text = group,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = Ink,
+                                modifier = Modifier.weight(1f),
                             )
-                            Text(
-                                text = if (isDefault) "默认分组" else "自定义分组",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Muted,
-                            )
-                        }
-                        if (!isDefault) {
-                            IconButton(onClick = { onDelete(group) }) {
+                            IconButton(
+                                onClick = { onDelete(group) },
+                                enabled = groups.size > 1,
+                            ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Delete,
                                     contentDescription = "删除分组 $group",
-                                    tint = Muted,
+                                    tint = if (groups.size > 1) Muted else Muted.copy(alpha = 0.3f),
                                 )
                             }
                         }

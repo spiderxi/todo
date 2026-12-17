@@ -55,7 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.spiderxi.todo.data.FALLBACK_GROUP
+import com.spiderxi.todo.data.INITIAL_GROUPS
 import com.spiderxi.todo.data.Task
 import com.spiderxi.todo.data.TaskPriority
 import com.spiderxi.todo.ui.components.GroupChip
@@ -93,7 +93,7 @@ fun TaskEditorSheet(
             existing?.group?.takeIf { it in groups }
                 ?: defaultGroup.takeIf { it in groups }
                 ?: groups.firstOrNull()
-                ?: FALLBACK_GROUP,
+                ?: INITIAL_GROUPS.first(),
         )
     }
     var dueDate by remember {
@@ -410,6 +410,7 @@ fun TaskEditorSheet(
                         reminderEnabled = reminderEnabled,
                         priority = priority,
                         completed = existing?.completed ?: false,
+                        completedAt = existing?.completedAt,
                         createdAt = existing?.createdAt ?: System.currentTimeMillis(),
                     )
                     dismissThen { onSave(task) }

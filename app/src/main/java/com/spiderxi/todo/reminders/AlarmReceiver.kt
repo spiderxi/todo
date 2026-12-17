@@ -7,7 +7,6 @@ import com.spiderxi.todo.TodoApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -27,15 +26,6 @@ class AlarmReceiver : BroadcastReceiver() {
             ReminderContract.ACTION_TASK_REMINDER,
             ReminderContract.ACTION_SNOOZE_FIRE
             -> showTask(app, intent)
-
-            ReminderContract.ACTION_DAILY_REMINDER -> {
-                val settings = app.settingsStore.load()
-                if (!settings.dailyReminderEnabled) return
-                val today = LocalDate.now().toEpochDay()
-                val tasks = app.repository.getTasksDueOn(today).filter { !it.completed }
-                app.notificationHelper.showDailyReminder(tasks)
-                app.scheduler.scheduleDailyAlarm()
-            }
 
             ReminderContract.ACTION_TEST_REMINDER -> {
                 app.notificationHelper.showTestReminder()

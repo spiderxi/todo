@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.Cursor
 import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
+import com.spiderxi.todo.util.CompletedRetention
 
 class TodoRepository(context: Context) {
     private val helper = TodoDatabase(context.applicationContext)
@@ -83,13 +84,35 @@ class TodoRepository(context: Context) {
 
     @Synchronized
     fun setCompleted(id: Long, completed: Boolean): Boolean {
-        val values = ContentValues().apply { put("completed", if (completed) 1 else 0) }
+        val values = ContentValues().apply {
+            put("completed", if (completed) 1 else 0)
+            if (completed) {
+                put("completed_at", System.currentTimeMillis())
+            } else {
+                putNull("completed_at")
+            }
+        }
         return writable.update(
             TodoDatabase.TABLE_TASKS,
             values,
             "_id = ?",
             arrayOf(id.toString()),
         ) > 0
+    }
+
+    /**
+     * Deletes completed tasks whose completion timestamp is older than 30 days.
+     * Called whenever the task list is loaded, so an aged task is removed the
+     * next time the app is opened.
+     */
+    @Synchronized
+    fun deleteStaleCompletedTasks(nowMillis: Long = System.currentTimeMillis()): Int {
+        val cutoff = CompletedRetention.cutoffMillis(nowMillis)
+        return writable.delete(
+            TodoDatabase.TABLE_TASKS,
+            "completed = 1 AND completed_at IS NOT NULL AND completed_at < ?",
+            arrayOf(cutoff.toString()),
+        )
     }
 
     @Synchronized
@@ -131,16 +154,22 @@ class TodoRepository(context: Context) {
     }
 
     /**
-     * Built-in groups are permanent. Deleting a custom group moves its tasks
-     * to the fallback group instead of deleting the tasks.
+     * Every group is deletable, but the app always keeps at least one group.
+     * Tasks in a deleted group are moved to the first remaining group.
      */
     @Synchronized
-    fun deleteGroup(name: String): Boolean {
-        if (name in DEFAULT_GROUPS) return false
+    fun deleteGroup(name: String): GroupDeletionResult {
+        val groups = getGroups()
+        if (name !in groups) return GroupDeletionResult(deleted = false)
+        val remainingGroups = groups.filterNot { it == name }
+        if (remainingGroups.isEmpty()) {
+            return GroupDeletionResult(deleted = false, blockedBecauseLastGroup = true)
+        }
+        val fallbackGroup = remainingGroups.first()
         writable.beginTransaction()
         return try {
-            val values = ContentValues().apply { put("group_name", FALLBACK_GROUP) }
-            writable.update(
+            val values = ContentValues().apply { put("group_name", fallbackGroup) }
+            val movedTaskCount = writable.update(
                 TodoDatabase.TABLE_TASKS,
                 values,
                 "group_name = ?",
@@ -151,8 +180,16 @@ class TodoRepository(context: Context) {
                 "name = ?",
                 arrayOf(name),
             ) > 0
-            writable.setTransactionSuccessful()
-            deleted
+            if (deleted) {
+                writable.setTransactionSuccessful()
+                GroupDeletionResult(
+                    deleted = true,
+                    fallbackGroup = fallbackGroup,
+                    movedTaskCount = movedTaskCount,
+                )
+            } else {
+                GroupDeletionResult(deleted = false)
+            }
         } finally {
             writable.endTransaction()
         }
@@ -168,12 +205,14 @@ class TodoRepository(context: Context) {
         put("reminder_enabled", if (reminderEnabled) 1 else 0)
         put("priority", priority.value)
         put("completed", if (completed) 1 else 0)
+        put("completed_at", completedAt)
         put("created_at", createdAt)
     }
 
     private fun Cursor.toTask(): Task {
         val dueDateIndex = getColumnIndexOrThrow("due_date")
         val reminderMinutesIndex = getColumnIndexOrThrow("reminder_minutes")
+        val completedAtIndex = getColumnIndexOrThrow("completed_at")
         return Task(
             id = getLong(getColumnIndexOrThrow("_id")),
             title = getString(getColumnIndexOrThrow("title")),
@@ -184,6 +223,7 @@ class TodoRepository(context: Context) {
             reminderEnabled = getInt(getColumnIndexOrThrow("reminder_enabled")) != 0,
             priority = TaskPriority.fromValue(getInt(getColumnIndexOrThrow("priority"))),
             completed = getInt(getColumnIndexOrThrow("completed")) != 0,
+            completedAt = if (isNull(completedAtIndex)) null else getLong(completedAtIndex),
             createdAt = getLong(getColumnIndexOrThrow("created_at")),
         )
     }

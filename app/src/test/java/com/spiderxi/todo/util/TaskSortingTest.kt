@@ -16,6 +16,7 @@ class TaskSortingTest {
     ) = Task(
         id = id,
         title = "Task $id",
+        group = "日常",
         completed = completed,
         priority = priority,
         dueDate = dueDate,

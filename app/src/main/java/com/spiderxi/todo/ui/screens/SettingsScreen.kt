@@ -3,7 +3,6 @@ package com.spiderxi.todo.ui.screens
 import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,11 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -35,22 +31,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.spiderxi.todo.data.AppSettings
 import com.spiderxi.todo.data.PermissionState
 import com.spiderxi.todo.ui.openExactAlarmSettings
@@ -63,19 +50,15 @@ import com.spiderxi.todo.ui.theme.Mint
 import com.spiderxi.todo.ui.theme.Muted
 import com.spiderxi.todo.ui.theme.Primary
 import com.spiderxi.todo.ui.theme.SoftBlue
-import com.spiderxi.todo.util.DateUtils
 
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
     permissions: PermissionState,
-    onDailyEnabledChange: (Boolean) -> Unit,
-    onDailyTimeChange: (Int) -> Unit,
     onCalendarEnabledChange: (Boolean) -> Unit,
     onTestAlarm: () -> Unit,
 ) {
     val context = LocalContext.current
-    var showTimePicker by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier
@@ -93,64 +76,9 @@ fun SettingsScreen(
             )
         }
 
-        item { SectionLabel("提醒") }
+        item { SectionLabel("任务提醒") }
         item {
             SettingsCard {
-                SettingSwitchRow(
-                    title = "当天待办提醒",
-                    subtitle = "每天到点提醒今天到期的待办",
-                    checked = settings.dailyReminderEnabled,
-                    onCheckedChange = onDailyEnabledChange,
-                )
-                if (settings.dailyReminderEnabled) {
-                    HorizontalDivider(color = Hairline)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showTimePicker = true }
-                            .padding(vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Schedule,
-                                contentDescription = null,
-                                tint = Primary,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "提醒时间",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Ink,
-                            )
-                            Text(
-                                text = "每天固定时间汇总今日待办",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Muted,
-                            )
-                        }
-                        Text(
-                            text = DateUtils.formatTime(settings.dailyReminderMinutes),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Primary,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            tint = Muted,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-                HorizontalDivider(color = Hairline)
                 SettingSwitchRow(
                     title = "日历任务提醒",
                     subtitle = "为设置了日期和时间的任务安排系统闹钟",
@@ -283,7 +211,7 @@ fun SettingsScreen(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "待办提醒 1.0.0",
+                            text = "待办提醒 1.1.0",
                             style = MaterialTheme.typography.titleMedium,
                             color = Ink,
                         )
@@ -292,21 +220,15 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = Muted,
                         )
+                        Text(
+                            text = "已完成的待办最多保留 30 天，超过后自动删除。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Muted,
+                        )
                     }
                 }
             }
         }
-    }
-
-    if (showTimePicker) {
-        DailyTimePickerDialog(
-            initialMinutes = settings.dailyReminderMinutes,
-            onDismiss = { showTimePicker = false },
-            onConfirm = { minutes ->
-                showTimePicker = false
-                onDailyTimeChange(minutes)
-            },
-        )
     }
 }
 
@@ -409,44 +331,4 @@ private fun PermissionRow(
             modifier = Modifier.padding(start = 8.dp),
         )
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DailyTimePickerDialog(
-    initialMinutes: Int,
-    onDismiss: () -> Unit,
-    onConfirm: (Int) -> Unit,
-) {
-    val state = rememberTimePickerState(
-        initialHour = initialMinutes / 60,
-        initialMinute = initialMinutes % 60,
-        is24Hour = true,
-    )
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(24.dp),
-        containerColor = Color.White,
-        title = {
-            Text("当天提醒时间", style = MaterialTheme.typography.titleLarge, color = Ink)
-        },
-        text = {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                TimePicker(state = state)
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(state.hour * 60 + state.minute) },
-            ) {
-                Text("确定", color = Primary, fontWeight = FontWeight.Medium)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消", color = Muted) }
-        },
-    )
 }

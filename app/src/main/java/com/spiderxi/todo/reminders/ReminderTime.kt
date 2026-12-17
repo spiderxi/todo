@@ -4,7 +4,6 @@ import com.spiderxi.todo.data.Task
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.ZonedDateTime
 
 /**
  * Pure time calculations, kept free of Android APIs so they can be unit-tested
@@ -28,19 +27,4 @@ object ReminderTime {
         return date.atTime(time).atZone(zone).toInstant().toEpochMilli()
     }
 
-    /**
-     * The next occurrence strictly after [now]. If the requested time has
-     * already passed today, the alarm is scheduled for tomorrow instead.
-     */
-    fun nextDailyTriggerMillis(now: ZonedDateTime, minutes: Int): Long {
-        val normalized = minutes.coerceIn(0, ONE_DAY_MINUTES - 1)
-        val todayAt = now
-            .withHour(normalized / 60)
-            .withMinute(normalized % 60)
-            .withSecond(0)
-            .withNano(0)
-        val next = if (todayAt.isAfter(now)) todayAt else todayAt.plusDays(1)
-        return next.toInstant().toEpochMilli()
-    }
 }
-

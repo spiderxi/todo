@@ -7,7 +7,6 @@ import android.content.Intent
 import android.os.Build
 import com.spiderxi.todo.data.SettingsStore
 import com.spiderxi.todo.data.Task
-import java.time.ZonedDateTime
 
 /**
  * Schedules exact alarms through AlarmManager. If exact-alarm access has been
@@ -55,24 +54,6 @@ class ReminderScheduler(
         )
     }
 
-    fun scheduleDailyAlarm() {
-        val settings = settingsStore.load()
-        cancelDailyAlarm()
-        if (!settings.dailyReminderEnabled) return
-
-        val triggerAt = ReminderTime.nextDailyTriggerMillis(
-            now = ZonedDateTime.now(),
-            minutes = settings.dailyReminderMinutes,
-        )
-        setAlarmAt(
-            triggerAt,
-            broadcastPendingIntent(
-                action = ReminderContract.ACTION_DAILY_REMINDER,
-                requestCode = ReminderContract.REQUEST_DAILY_ALARM,
-            ),
-        )
-    }
-
     fun scheduleTestAlarm(delayMillis: Long = 10_000L) {
         setAlarmAt(
             System.currentTimeMillis() + delayMillis,
@@ -89,7 +70,7 @@ class ReminderScheduler(
      */
     fun refreshAll(tasks: List<Task>) {
         tasks.forEach { refreshTaskAlarm(it) }
-        scheduleDailyAlarm()
+        cancelLegacyDailyReminder()
     }
 
     fun cancelAllTaskAlarms(tasks: List<Task>) {
@@ -121,11 +102,11 @@ class ReminderScheduler(
         )
     }
 
-    private fun cancelDailyAlarm() {
+    fun cancelLegacyDailyReminder() {
         cancel(
             broadcastPendingIntent(
-                action = ReminderContract.ACTION_DAILY_REMINDER,
-                requestCode = ReminderContract.REQUEST_DAILY_ALARM,
+                action = ReminderContract.LEGACY_ACTION_DAILY_REMINDER,
+                requestCode = ReminderContract.LEGACY_REQUEST_DAILY_ALARM,
             ),
         )
     }
@@ -174,4 +155,3 @@ class ReminderScheduler(
         )
     }
 }
-

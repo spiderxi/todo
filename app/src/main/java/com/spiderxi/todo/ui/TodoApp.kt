@@ -192,8 +192,6 @@ fun TodoApp(viewModel: TodoViewModel) {
                 AppTab.SETTINGS -> SettingsScreen(
                     settings = settings,
                     permissions = permissions,
-                    onDailyEnabledChange = viewModel::setDailyReminderEnabled,
-                    onDailyTimeChange = viewModel::setDailyReminderMinutes,
                     onCalendarEnabledChange = viewModel::setCalendarRemindersEnabled,
                     onTestAlarm = viewModel::scheduleTestAlarm,
                 )

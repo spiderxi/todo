@@ -131,7 +131,7 @@ fun TaskCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (!hideDetails && (task.dueDate != null || task.priority == TaskPriority.HIGH)) {
+                if (!hideDetails && (task.dueDate != null || task.priority != TaskPriority.NORMAL)) {
                     Spacer(Modifier.height(6.dp))
                     TaskMeta(task)
                 }
@@ -188,17 +188,19 @@ private fun TaskMeta(task: Task) {
                 modifier = Modifier.weight(1f, fill = false),
             )
         }
-        if (task.priority == TaskPriority.HIGH) {
+        if (task.priority != TaskPriority.NORMAL) {
+            val isHigh = task.priority == TaskPriority.HIGH
+            val priorityColor = if (isHigh) Primary else Muted
             Icon(
                 imageVector = Icons.Rounded.Flag,
-                contentDescription = "高优先级",
-                tint = Primary,
+                contentDescription = if (isHigh) "高优先级" else "低优先级",
+                tint = priorityColor,
                 modifier = Modifier.size(14.dp),
             )
             Text(
-                text = "高",
+                text = if (isHigh) "高" else "低",
                 style = MaterialTheme.typography.labelSmall,
-                color = Primary,
+                color = priorityColor,
             )
         }
     }

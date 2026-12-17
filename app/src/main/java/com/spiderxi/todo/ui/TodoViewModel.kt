@@ -13,7 +13,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.spiderxi.todo.TodoApp
 import com.spiderxi.todo.data.AppSettings
-import com.spiderxi.todo.data.FALLBACK_GROUP
+import com.spiderxi.todo.data.INITIAL_GROUPS
 import com.spiderxi.todo.data.PermissionState
 import com.spiderxi.todo.data.SortMode
 import com.spiderxi.todo.data.Task
@@ -51,7 +51,7 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedTab = MutableStateFlow(AppTab.TODO)
     val selectedTab = _selectedTab.asStateFlow()
 
-    private val _selectedGroup = MutableStateFlow(FALLBACK_GROUP)
+    private val _selectedGroup = MutableStateFlow(INITIAL_GROUPS.first())
     val selectedGroup = _selectedGroup.asStateFlow()
 
     private val _selectedDate = MutableStateFlow(LocalDate.now())
@@ -202,35 +202,30 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteGroup(name: String) {
         viewModelScope.launch {
-            val deleted = withContext(Dispatchers.IO) { repository.deleteGroup(name) }
-            if (deleted) {
-                loadData()
-                if (_selectedGroup.value == name) _selectedGroup.value = FALLBACK_GROUP
-                _messages.tryEmit("分组已删除，原有待办已移到“$FALLBACK_GROUP”")
-            } else {
-                _messages.tryEmit("默认分组不能删除")
-            }
-        }
-    }
+            val result = withContext(Dispatchers.IO) { repository.deleteGroup(name) }
+            when {
+                result.blockedBecauseLastGroup -> {
+                    _messages.tryEmit("至少需要保留一个分组")
+                }
 
-    fun setDailyReminderEnabled(enabled: Boolean) {
-        val next = _settings.value.copy(dailyReminderEnabled = enabled)
-        _settings.value = next
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                settingsStore.save(next)
-                app.scheduler.scheduleDailyAlarm()
-            }
-        }
-    }
+                !result.deleted -> {
+                    _messages.tryEmit("分组不存在，可能已经被删除")
+                }
 
-    fun setDailyReminderMinutes(minutes: Int) {
-        val next = _settings.value.copy(dailyReminderMinutes = minutes)
-        _settings.value = next
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                settingsStore.save(next)
-                app.scheduler.scheduleDailyAlarm()
+                else -> {
+                    loadData()
+                    if (_selectedGroup.value == name) {
+                        _selectedGroup.value = result.fallbackGroup ?: INITIAL_GROUPS.first()
+                    }
+                    val fallback = result.fallbackGroup ?: INITIAL_GROUPS.first()
+                    _messages.tryEmit(
+                        if (result.movedTaskCount > 0) {
+                            "分组已删除，${result.movedTaskCount} 项待办已移到“$fallback”"
+                        } else {
+                            "分组已删除"
+                        },
+                    )
+                }
             }
         }
     }
@@ -310,6 +305,7 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun loadData() {
         val (tasks, groups, settings) = withContext(Dispatchers.IO) {
+            repository.deleteStaleCompletedTasks()
             Triple(repository.getAllTasks(), repository.getGroups(), settingsStore.load())
         }
         _tasks.value = tasks
@@ -317,8 +313,7 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
         _settings.value = settings
         val selectedGroup = _selectedGroup.value
         if (selectedGroup !in groups) {
-            _selectedGroup.value = groups.firstOrNull() ?: FALLBACK_GROUP
+            _selectedGroup.value = groups.firstOrNull() ?: INITIAL_GROUPS.first()
         }
     }
 }
-

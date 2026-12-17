@@ -7,8 +7,6 @@ enum class SortMode(val label: String, val description: String) {
 }
 
 data class AppSettings(
-    val dailyReminderEnabled: Boolean = true,
-    val dailyReminderMinutes: Int = 9 * 60,
     val calendarRemindersEnabled: Boolean = true,
     val hideDetails: Boolean = false,
     val showCompleted: Boolean = false,
@@ -20,4 +18,3 @@ data class PermissionState(
     val exactAlarms: Boolean = false,
     val fullScreenIntents: Boolean = false,
 )
-

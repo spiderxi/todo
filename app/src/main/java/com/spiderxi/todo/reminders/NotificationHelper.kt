@@ -41,10 +41,10 @@ class NotificationHelper(private val context: Context) {
 
         val channel = NotificationChannel(
             ReminderContract.CHANNEL_ID,
-            "待办与日历闹钟",
+            "待办日历闹钟",
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = "当天待办提醒和任务的日历闹钟"
+            description = "任务的日历闹钟提醒"
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 600, 250, 600)
             setSound(alarmSound, audioAttributes)
@@ -120,33 +120,6 @@ class NotificationHelper(private val context: Context) {
         notifySafely(ReminderContract.notificationIdForTask(task.id), notification)
     }
 
-    fun showDailyReminder(tasks: List<Task>) {
-        if (!canPostNotifications() || tasks.isEmpty()) return
-
-        val title = if (tasks.size == 1) "今天有 1 项待办" else "今天有 ${tasks.size} 项待办"
-        val preview = buildString {
-            tasks.take(4).forEach { append("• ").append(it.title).append('\n') }
-            if (tasks.size > 4) append("…还有 ${tasks.size - 4} 项")
-        }.trim()
-        val openToday = openAppPendingIntent(ReminderContract.TAB_TODO)
-
-        val notification = NotificationCompat.Builder(context, ReminderContract.CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(tasks.first().title)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(preview))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setColor(ContextCompat.getColor(context, R.color.ic_launcher_background))
-            .setAutoCancel(true)
-            .setContentIntent(openToday)
-            .addAction(0, "查看今日待办", openToday)
-            .build()
-
-        notifySafely(ReminderContract.NOTIFICATION_DAILY, notification)
-    }
-
     fun showTestReminder() {
         if (!canPostNotifications()) return
 
@@ -175,6 +148,10 @@ class NotificationHelper(private val context: Context) {
 
     fun cancelTestNotification() {
         manager.cancel(ReminderContract.NOTIFICATION_TEST)
+    }
+
+    fun cancelLegacyDailyNotification() {
+        manager.cancel(ReminderContract.LEGACY_NOTIFICATION_DAILY)
     }
 
     private fun notifySafely(id: Int, notification: Notification) {
