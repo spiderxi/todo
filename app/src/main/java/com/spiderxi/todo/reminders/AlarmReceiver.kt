@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.spiderxi.todo.TodoApp
+import com.spiderxi.todo.calendar.CalendarEventManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -34,6 +35,9 @@ class AlarmReceiver : BroadcastReceiver() {
             ReminderContract.ACTION_TASK_DONE -> {
                 val taskId = intent.getLongExtra(ReminderContract.EXTRA_TASK_ID, -1L)
                 if (taskId <= 0L) return
+                val task = app.repository.getTask(taskId)
+                CalendarEventManager.deleteEvent(app, task?.calendarEventId)
+                app.repository.updateCalendarEventId(taskId, null)
                 app.repository.setCompleted(taskId, true)
                 app.scheduler.cancelTaskAlarms(taskId)
                 app.notificationHelper.cancelTaskNotification(taskId)
@@ -53,7 +57,7 @@ class AlarmReceiver : BroadcastReceiver() {
         val taskId = intent.getLongExtra(ReminderContract.EXTRA_TASK_ID, -1L)
         if (taskId <= 0L) return
         val settings = app.settingsStore.load()
-        if (!settings.calendarRemindersEnabled) {
+        if (!settings.notificationRemindersEnabled) {
             app.notificationHelper.cancelTaskNotification(taskId)
             return
         }

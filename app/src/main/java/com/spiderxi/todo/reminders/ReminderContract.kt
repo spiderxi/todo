@@ -25,12 +25,6 @@ object ReminderContract {
 
     const val REQUEST_TEST_ALARM = 711
 
-    // Identifiers from v1.0.0's removed daily summary. They are kept only so
-    // that an upgraded install can cancel the old alarm and notification.
-    const val LEGACY_ACTION_DAILY_REMINDER = "com.spiderxi.todo.action.DAILY_REMINDER"
-    const val LEGACY_NOTIFICATION_DAILY = 1001
-    const val LEGACY_REQUEST_DAILY_ALARM = 710
-
     const val SNOOZE_DELAY_MS = 10 * 60 * 1000L
     private const val TASK_BUCKET = 100_000L
 

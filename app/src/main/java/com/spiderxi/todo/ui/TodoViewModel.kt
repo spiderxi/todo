@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.spiderxi.todo.TodoApp
+import com.spiderxi.todo.calendar.CalendarEventManager
 import com.spiderxi.todo.data.AppSettings
 import com.spiderxi.todo.data.INITIAL_GROUPS
 import com.spiderxi.todo.data.PermissionState
@@ -129,28 +130,64 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
     fun saveTask(task: Task) {
         val isNew = task.id == 0L
         viewModelScope.launch {
-            val saved = withContext(Dispatchers.IO) {
-                if (isNew) {
-                    val newId = repository.insertTask(task)
-                    task.copy(id = newId)
+            val (saved, calendarError) = withContext(Dispatchers.IO) {
+                val previous = if (isNew) null else repository.getTask(task.id)
+                val previousEventId = previous?.calendarEventId ?: task.calendarEventId
+                var taskToSave = task
+                var error: String? = null
+
+                if (task.calendarEventEnabled && !task.completed) {
+                    val sync = CalendarEventManager.syncEvent(
+                        context = app,
+                        task = task,
+                        existingEventId = previousEventId,
+                    )
+                    if (sync.success && sync.eventId != null) {
+                        taskToSave = task.copy(calendarEventId = sync.eventId)
+                        if (previousEventId != null && previousEventId != sync.eventId) {
+                            CalendarEventManager.deleteEvent(app, previousEventId)
+                        }
+                    } else {
+                        CalendarEventManager.deleteEvent(app, previousEventId)
+                        taskToSave = task.copy(
+                            calendarEventEnabled = false,
+                            calendarEventId = null,
+                        )
+                        error = sync.error ?: "系统日历事件创建失败"
+                    }
                 } else {
-                    repository.updateTask(task)
-                    task
+                    CalendarEventManager.deleteEvent(app, previousEventId)
+                    taskToSave = task.copy(
+                        calendarEventEnabled = false,
+                        calendarEventId = null,
+                    )
                 }
+
+                val savedTask = if (isNew) {
+                    val newId = repository.insertTask(taskToSave)
+                    taskToSave.copy(id = newId)
+                } else {
+                    repository.updateTask(taskToSave)
+                    taskToSave
+                }
+                savedTask to error
             }
             withContext(Dispatchers.IO) {
                 app.scheduler.scheduleTaskAlarm(saved)
             }
             val settings = _settings.value
             if (saved.hasActiveReminder()) {
-                if (!settings.calendarRemindersEnabled) {
-                    _messages.tryEmit("日历任务提醒已关闭，待办已保存但不会响铃")
+                if (!settings.notificationRemindersEnabled) {
+                    _messages.tryEmit("任务通知提醒已关闭，待办已保存但不会响铃")
                 } else {
                     val trigger = ReminderTime.taskTriggerMillis(saved)
                     if (trigger == null || trigger <= System.currentTimeMillis()) {
                         _messages.tryEmit("提醒时间已过，待办已保存但不会响铃")
                     }
                 }
+            }
+            if (calendarError != null) {
+                _messages.tryEmit("日历事件未创建：$calendarError")
             }
             if (isNew) _messages.tryEmit("待办已添加")
             loadData()
@@ -160,14 +197,47 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleTask(task: Task) {
         val completed = !task.completed
         viewModelScope.launch {
+            var calendarError: String? = null
             withContext(Dispatchers.IO) {
-                repository.setCompleted(task.id, completed)
                 if (completed) {
+                    val current = repository.getTask(task.id) ?: task
+                    CalendarEventManager.deleteEvent(app, current.calendarEventId)
+                    repository.updateCalendarEventId(task.id, null)
                     app.scheduler.cancelTaskAlarms(task.id)
                     app.notificationHelper.cancelTaskNotification(task.id)
+                    repository.setCompleted(task.id, true)
                 } else {
+                    repository.setCompleted(task.id, false)
                     app.scheduler.scheduleTaskAlarm(task.copy(completed = false))
+                    if (task.calendarEventEnabled) {
+                        val sync = CalendarEventManager.syncEvent(
+                            context = app,
+                            task = task.copy(
+                                completed = false,
+                                completedAt = null,
+                                calendarEventId = null,
+                            ),
+                            existingEventId = null,
+                        )
+                        if (sync.success && sync.eventId != null) {
+                            repository.updateCalendarEventId(task.id, sync.eventId)
+                        } else {
+                            CalendarEventManager.deleteEvent(app, task.calendarEventId)
+                            repository.updateTask(
+                                task.copy(
+                                    completed = false,
+                                    completedAt = null,
+                                    calendarEventEnabled = false,
+                                    calendarEventId = null,
+                                ),
+                            )
+                            calendarError = sync.error ?: "系统日历事件创建失败"
+                        }
+                    }
                 }
+            }
+            if (calendarError != null) {
+                _messages.tryEmit("日历事件未恢复：$calendarError")
             }
             loadData()
         }
@@ -176,6 +246,7 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteTask(task: Task) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
+                CalendarEventManager.deleteEvent(app, task.calendarEventId)
                 repository.deleteTask(task.id)
                 app.scheduler.cancelTaskAlarms(task.id)
                 app.notificationHelper.cancelTaskNotification(task.id)
@@ -230,8 +301,8 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun setCalendarRemindersEnabled(enabled: Boolean) {
-        val next = _settings.value.copy(calendarRemindersEnabled = enabled)
+    fun setNotificationRemindersEnabled(enabled: Boolean) {
+        val next = _settings.value.copy(notificationRemindersEnabled = enabled)
         _settings.value = next
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
@@ -293,6 +364,7 @@ class TodoViewModel(application: Application) : AndroidViewModel(application) {
             notifications = notifications,
             exactAlarms = exactAlarms,
             fullScreenIntents = fullScreen,
+            calendar = CalendarEventManager.hasPermissions(context),
         )
     }
 

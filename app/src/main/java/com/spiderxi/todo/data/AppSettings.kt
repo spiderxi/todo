@@ -7,7 +7,7 @@ enum class SortMode(val label: String, val description: String) {
 }
 
 data class AppSettings(
-    val calendarRemindersEnabled: Boolean = true,
+    val notificationRemindersEnabled: Boolean = true,
     val hideDetails: Boolean = false,
     val showCompleted: Boolean = false,
     val sortMode: SortMode = SortMode.DUE,
@@ -17,4 +17,5 @@ data class PermissionState(
     val notifications: Boolean = false,
     val exactAlarms: Boolean = false,
     val fullScreenIntents: Boolean = false,
+    val calendar: Boolean = false,
 )

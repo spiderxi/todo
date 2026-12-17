@@ -41,10 +41,10 @@ class NotificationHelper(private val context: Context) {
 
         val channel = NotificationChannel(
             ReminderContract.CHANNEL_ID,
-            "待办日历闹钟",
+            "待办通知提醒",
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = "任务的日历闹钟提醒"
+            description = "待办事项的 App 通知提醒"
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 600, 250, 600)
             setSound(alarmSound, audioAttributes)
@@ -127,7 +127,7 @@ class NotificationHelper(private val context: Context) {
         val notification = NotificationCompat.Builder(context, ReminderContract.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("测试提醒")
-            .setContentText("日历闹钟和通知已经可以正常工作。")
+            .setContentText("通知提醒已经可以正常工作。")
             .setStyle(
                 NotificationCompat.BigTextStyle()
                     .bigText("这是一条 10 秒后触发的测试提醒。如果你听到声音并看到通知，说明提醒功能已经生效。"),
@@ -148,10 +148,6 @@ class NotificationHelper(private val context: Context) {
 
     fun cancelTestNotification() {
         manager.cancel(ReminderContract.NOTIFICATION_TEST)
-    }
-
-    fun cancelLegacyDailyNotification() {
-        manager.cancel(ReminderContract.LEGACY_NOTIFICATION_DAILY)
     }
 
     private fun notifySafely(id: Int, notification: Notification) {

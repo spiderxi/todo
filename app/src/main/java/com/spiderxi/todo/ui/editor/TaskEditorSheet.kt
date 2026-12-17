@@ -1,5 +1,7 @@
 package com.spiderxi.todo.ui.editor
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
@@ -53,8 +56,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.spiderxi.todo.calendar.CalendarEventManager
 import com.spiderxi.todo.data.INITIAL_GROUPS
 import com.spiderxi.todo.data.Task
 import com.spiderxi.todo.data.TaskPriority
@@ -72,6 +77,28 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneOffset
 
+private fun LocalDate.atMinutes(minutes: Int): LocalDateTime = atTime(
+    LocalTime.of(
+        minutes.coerceIn(0, 24 * 60 - 1) / 60,
+        minutes.coerceIn(0, 24 * 60 - 1) % 60,
+    ),
+)
+
+private fun isFutureAt(
+    date: LocalDate?,
+    minutes: Int?,
+    now: LocalDateTime,
+): Boolean = date != null && minutes != null && date.atMinutes(minutes).isAfter(now)
+
+private fun nextFutureDateTime(now: LocalDateTime): Pair<LocalDate, Int> {
+    val nextHour = now.plusHours(1).withMinute(0).withSecond(0).withNano(0)
+    return if (nextHour.toLocalDate() == now.toLocalDate()) {
+        now.toLocalDate() to nextHour.hour * 60
+    } else {
+        now.toLocalDate().plusDays(1) to 9 * 60
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaskEditorSheet(
@@ -85,6 +112,7 @@ fun TaskEditorSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     var title by remember { mutableStateOf(existing?.title.orEmpty()) }
     var note by remember { mutableStateOf(existing?.note.orEmpty()) }
@@ -107,52 +135,79 @@ fun TaskEditorSheet(
     var reminderMinutes by remember {
         mutableIntStateOf(existing?.reminderMinutes ?: (9 * 60))
     }
+    var calendarEventEnabled by remember {
+        mutableStateOf(existing?.let { it.calendarEventEnabled && !it.completed } == true)
+    }
+    var calendarEventDate by remember {
+        mutableStateOf(
+            existing?.calendarEventDate?.let { LocalDate.ofEpochDay(it) },
+        )
+    }
+    var calendarEventMinutes by remember {
+        mutableIntStateOf(existing?.calendarEventMinutes ?: (9 * 60))
+    }
+    var calendarPermissionGranted by remember {
+        mutableStateOf(CalendarEventManager.hasPermissions(context))
+    }
+    var calendarPermissionError by remember { mutableStateOf(false) }
     var priority by remember { mutableStateOf(existing?.priority ?: TaskPriority.NORMAL) }
 
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
+    var showCalendarDatePicker by remember { mutableStateOf(false) }
+    var showCalendarTimePicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val reminderLocked = existing?.completed == true
     val now = LocalDateTime.now()
-    val reminderInPast = reminderEnabled && dueDate?.atTime(
-        LocalTime.of(
-            reminderMinutes.coerceIn(0, 24 * 60 - 1) / 60,
-            reminderMinutes.coerceIn(0, 24 * 60 - 1) % 60,
-        ),
-    )?.isAfter(now) != true
-    val canSave = title.isNotBlank()
+    val reminderInPast = reminderEnabled && !isFutureAt(dueDate, reminderMinutes, now)
+    val calendarEventInPast = calendarEventEnabled &&
+        calendarEventDate != null &&
+        !isFutureAt(calendarEventDate, calendarEventMinutes, now)
+    val calendarPermissionMissing = calendarEventEnabled && !calendarPermissionGranted
+    val calendarEventMissingField = calendarEventEnabled && calendarEventDate == null
+    val canSave = title.isNotBlank() &&
+        !calendarPermissionMissing &&
+        !calendarEventMissingField
 
     fun enableReminder() {
         val localNow = LocalDateTime.now()
-        var targetDate = dueDate
-        var targetMinutes = reminderMinutes
-        val existingTrigger = if (targetDate != null) {
-            targetDate.atTime(
-                LocalTime.of(
-                    targetMinutes.coerceIn(0, 24 * 60 - 1) / 60,
-                    targetMinutes.coerceIn(0, 24 * 60 - 1) % 60,
-                ),
-            )
-        } else {
-            null
+        if (!isFutureAt(dueDate, reminderMinutes, localNow)) {
+            val (date, minutes) = nextFutureDateTime(localNow)
+            dueDate = date
+            reminderMinutes = minutes
         }
-        val needsFutureTime = targetDate == null ||
-            (targetDate == localNow.toLocalDate() &&
-                (existingTrigger == null || !existingTrigger.isAfter(localNow)))
-        if (needsFutureTime) {
-            val nextHour = localNow.plusHours(1).withMinute(0).withSecond(0).withNano(0)
-            if (nextHour.toLocalDate() == localNow.toLocalDate()) {
-                targetDate = localNow.toLocalDate()
-                targetMinutes = nextHour.hour * 60
-            } else {
-                targetDate = localNow.toLocalDate().plusDays(1)
-                targetMinutes = 9 * 60
-            }
-        }
-        dueDate = targetDate
-        reminderMinutes = targetMinutes
         reminderEnabled = true
+    }
+
+    fun enableCalendarEvent() {
+        val localNow = LocalDateTime.now()
+        val (date, minutes) = when {
+            isFutureAt(calendarEventDate, calendarEventMinutes, localNow) ->
+                requireNotNull(calendarEventDate) to calendarEventMinutes
+
+            isFutureAt(dueDate, reminderMinutes, localNow) ->
+                requireNotNull(dueDate) to requireNotNull(reminderMinutes)
+
+            else -> nextFutureDateTime(localNow)
+        }
+        calendarEventDate = date
+        calendarEventMinutes = minutes
+        calendarEventEnabled = true
+        calendarPermissionError = false
+    }
+
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        val granted = CalendarEventManager.requiredPermissions()
+            .all { permission -> result[permission] == true }
+        calendarPermissionGranted = granted
+        if (granted) {
+            enableCalendarEvent()
+        } else {
+            calendarPermissionError = true
+        }
     }
 
     fun dismissThen(action: () -> Unit) {
@@ -248,7 +303,7 @@ fun TaskEditorSheet(
                     )
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        text = "日期",
+                        text = "待办日期",
                         style = MaterialTheme.typography.titleMedium,
                         color = Ink,
                         modifier = Modifier.weight(1f),
@@ -302,14 +357,14 @@ fun TaskEditorSheet(
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "闹钟提醒",
+                            text = "通知提醒",
                             style = MaterialTheme.typography.titleMedium,
                             color = Ink,
                         )
                         Text(
                             text = when {
-                                reminderLocked -> "已完成的任务不会响铃"
-                                reminderEnabled -> "到点后提醒我"
+                                reminderLocked -> "已完成的任务不会提醒"
+                                reminderEnabled -> "按待办日期和通知时间发 App 通知"
                                 else -> "关闭"
                             },
                             style = MaterialTheme.typography.bodySmall,
@@ -335,7 +390,7 @@ fun TaskEditorSheet(
                     ) {
                         Spacer(Modifier.width(33.dp))
                         Text(
-                            text = "提醒时间",
+                            text = "通知时间",
                             style = MaterialTheme.typography.titleMedium,
                             color = Ink,
                             modifier = Modifier.weight(1f),
@@ -357,11 +412,153 @@ fun TaskEditorSheet(
 
                 if (reminderInPast) {
                     Text(
-                        text = "提醒时间已经过去，请调整日期或时间，或者关闭提醒。",
+                        text = "通知时间已经过去，请调整日期或时间，或者关闭通知提醒。",
                         style = MaterialTheme.typography.bodySmall,
                         color = Danger,
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
+                }
+
+                HorizontalDivider(color = Hairline)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CalendarMonth,
+                        contentDescription = null,
+                        tint = Primary,
+                        modifier = Modifier.size(21.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "日历事件提醒",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Ink,
+                        )
+                        Text(
+                            text = when {
+                                reminderLocked -> "已完成的任务不会写入系统日历"
+                                calendarEventEnabled -> "写入系统日历，由系统日历响铃提醒"
+                                calendarPermissionError -> "需要日历权限"
+                                else -> "关闭"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Muted,
+                        )
+                    }
+                    Switch(
+                        checked = calendarEventEnabled,
+                        enabled = !reminderLocked,
+                        onCheckedChange = { checked ->
+                            if (checked) {
+                                if (calendarPermissionGranted) {
+                                    enableCalendarEvent()
+                                } else {
+                                    calendarPermissionLauncher.launch(
+                                        CalendarEventManager.requiredPermissions(),
+                                    )
+                                }
+                            } else {
+                                calendarEventEnabled = false
+                                calendarPermissionError = false
+                            }
+                        },
+                    )
+                }
+
+                if (calendarEventEnabled) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showCalendarDatePicker = true }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Spacer(Modifier.width(33.dp))
+                        Text(
+                            text = "事件日期",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Ink,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = calendarEventDate?.let { DateUtils.formatFullDate(it) } ?: "未设置",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (calendarEventDate != null) Primary else Muted,
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = Muted,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showCalendarTimePicker = true }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Spacer(Modifier.width(33.dp))
+                        Text(
+                            text = "事件时间",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Ink,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = DateUtils.formatTime(calendarEventMinutes),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = Muted,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+
+                if (calendarEventInPast) {
+                    Text(
+                        text = "事件时间已经过去，系统日历不会响铃提醒。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Danger,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
+                if (calendarEventMissingField) {
+                    Text(
+                        text = "请先选择事件日期和事件时间。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Danger,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
+                if (calendarPermissionMissing) {
+                    Text(
+                        text = "需要日历权限才能保存日历事件提醒，请授予权限或关闭此项。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Danger,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    TextButton(
+                        onClick = {
+                            calendarPermissionLauncher.launch(
+                                CalendarEventManager.requiredPermissions(),
+                            )
+                        },
+                    ) {
+                        Text("开启日历权限")
+                    }
                 }
 
                 HorizontalDivider(color = Hairline)
@@ -408,6 +605,10 @@ fun TaskEditorSheet(
                         dueDate = dueDate?.toEpochDay(),
                         reminderMinutes = reminderMinutes,
                         reminderEnabled = reminderEnabled,
+                        calendarEventEnabled = calendarEventEnabled,
+                        calendarEventDate = calendarEventDate?.toEpochDay(),
+                        calendarEventMinutes = calendarEventMinutes,
+                        calendarEventId = existing?.calendarEventId,
                         priority = priority,
                         completed = existing?.completed ?: false,
                         completedAt = existing?.completedAt,
@@ -470,6 +671,28 @@ fun TaskEditorSheet(
             onConfirm = { minutes ->
                 reminderMinutes = minutes
                 showTimePicker = false
+            },
+        )
+    }
+
+    if (showCalendarDatePicker) {
+        TaskDatePickerDialog(
+            initialDate = calendarEventDate ?: LocalDate.now(),
+            onDismiss = { showCalendarDatePicker = false },
+            onConfirm = { date ->
+                calendarEventDate = date
+                showCalendarDatePicker = false
+            },
+        )
+    }
+
+    if (showCalendarTimePicker) {
+        TaskTimePickerDialog(
+            initialMinutes = calendarEventMinutes,
+            onDismiss = { showCalendarTimePicker = false },
+            onConfirm = { minutes ->
+                calendarEventMinutes = minutes
+                showCalendarTimePicker = false
             },
         )
     }

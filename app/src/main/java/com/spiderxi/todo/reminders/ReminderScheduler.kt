@@ -70,7 +70,6 @@ class ReminderScheduler(
      */
     fun refreshAll(tasks: List<Task>) {
         tasks.forEach { refreshTaskAlarm(it) }
-        cancelLegacyDailyReminder()
     }
 
     fun cancelAllTaskAlarms(tasks: List<Task>) {
@@ -78,7 +77,7 @@ class ReminderScheduler(
     }
 
     private fun scheduleNormalTaskAlarm(task: Task): Boolean {
-        if (!settingsStore.load().calendarRemindersEnabled) return false
+        if (!settingsStore.load().notificationRemindersEnabled) return false
         val triggerAt = ReminderTime.taskTriggerMillis(task) ?: return false
         if (triggerAt <= System.currentTimeMillis()) return false
         setAlarmAt(
@@ -98,15 +97,6 @@ class ReminderScheduler(
                 action = ReminderContract.ACTION_TASK_REMINDER,
                 requestCode = ReminderContract.requestNormalAlarm(taskId),
                 taskId = taskId,
-            ),
-        )
-    }
-
-    fun cancelLegacyDailyReminder() {
-        cancel(
-            broadcastPendingIntent(
-                action = ReminderContract.LEGACY_ACTION_DAILY_REMINDER,
-                requestCode = ReminderContract.LEGACY_REQUEST_DAILY_ALARM,
             ),
         )
     }

@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.spiderxi.todo.TodoApp
+import com.spiderxi.todo.calendar.CalendarEventManager
 import com.spiderxi.todo.data.Task
 import com.spiderxi.todo.data.TaskPriority
 import com.spiderxi.todo.ui.theme.Danger
@@ -137,6 +138,9 @@ class AlarmActivity : ComponentActivity() {
     private fun completeTask(taskId: Long) {
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
+                val current = app.repository.getTask(taskId)
+                CalendarEventManager.deleteEvent(app, current?.calendarEventId)
+                app.repository.updateCalendarEventId(taskId, null)
                 app.repository.setCompleted(taskId, true)
                 app.scheduler.cancelTaskAlarms(taskId)
             }
@@ -201,7 +205,7 @@ private fun AlarmScreen(
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "待办闹钟",
+                    text = "待办通知提醒",
                     style = MaterialTheme.typography.titleMedium,
                     color = Ink,
                 )

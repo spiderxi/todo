@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.Button
@@ -40,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.spiderxi.todo.data.AppSettings
 import com.spiderxi.todo.data.PermissionState
+import com.spiderxi.todo.ui.openApplicationDetailsSettings
 import com.spiderxi.todo.ui.openExactAlarmSettings
 import com.spiderxi.todo.ui.openFullScreenIntentSettings
 import com.spiderxi.todo.ui.openNotificationSettings
@@ -55,7 +57,7 @@ import com.spiderxi.todo.ui.theme.SoftBlue
 fun SettingsScreen(
     settings: AppSettings,
     permissions: PermissionState,
-    onCalendarEnabledChange: (Boolean) -> Unit,
+    onNotificationEnabledChange: (Boolean) -> Unit,
     onTestAlarm: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -76,20 +78,20 @@ fun SettingsScreen(
             )
         }
 
-        item { SectionLabel("任务提醒") }
+        item { SectionLabel("通知提醒") }
         item {
             SettingsCard {
                 SettingSwitchRow(
-                    title = "日历任务提醒",
-                    subtitle = "为设置了日期和时间的任务安排系统闹钟",
-                    checked = settings.calendarRemindersEnabled,
-                    onCheckedChange = onCalendarEnabledChange,
+                    title = "任务通知提醒",
+                    subtitle = "为设置了提醒时间的任务发送 App 通知",
+                    checked = settings.notificationRemindersEnabled,
+                    onCheckedChange = onNotificationEnabledChange,
                 )
             }
         }
         item {
             Text(
-                text = "每个任务可以单独设置提醒时间；到点后会弹出通知或全屏闹钟，并支持稍后 10 分钟再提醒。",
+                text = "每个任务可以单独设置“通知提醒”和“日历事件提醒”。日历事件会写入系统日历，由系统日历在事件时间提醒。",
                 style = MaterialTheme.typography.bodySmall,
                 color = Muted,
                 modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 10.dp),
@@ -103,13 +105,26 @@ fun SettingsScreen(
                     icon = Icons.Rounded.Notifications,
                     title = "通知权限",
                     description = if (permissions.notifications) {
-                        "已开启，闹钟可以正常弹出"
+                        "已开启，通知可以正常弹出"
                     } else {
-                        "未开启，闹钟到时不会显示或响铃"
+                        "未开启，通知不会显示或响铃"
                     },
                     granted = permissions.notifications,
                     actionLabel = if (permissions.notifications) "系统设置" else "去开启",
                     onClick = { openNotificationSettings(context) },
+                )
+                HorizontalDivider(color = Hairline)
+                PermissionRow(
+                    icon = Icons.Rounded.CalendarMonth,
+                    title = "日历权限",
+                    description = if (permissions.calendar) {
+                        "已允许，可以创建系统日历事件"
+                    } else {
+                        "未允许，日历事件提醒不可用"
+                    },
+                    granted = permissions.calendar,
+                    actionLabel = if (permissions.calendar) "系统设置" else "去设置",
+                    onClick = { openApplicationDetailsSettings(context) },
                 )
                 HorizontalDivider(color = Hairline)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -130,11 +145,11 @@ fun SettingsScreen(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     PermissionRow(
                         icon = Icons.Rounded.Notifications,
-                        title = "全屏闹钟",
+                        title = "通知全屏提醒",
                         description = if (permissions.fullScreenIntents) {
-                            "已允许，锁屏时也能直接显示闹钟"
+                            "已允许，锁屏时通知提醒可直接全屏显示"
                         } else {
-                            "未允许时会降级为普通通知"
+                            "未允许时，锁屏通知只以普通通知显示"
                         },
                         granted = permissions.fullScreenIntents,
                         actionLabel = if (permissions.fullScreenIntents) "系统设置" else "去允许",
@@ -211,7 +226,7 @@ fun SettingsScreen(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "待办提醒 1.1.0",
+                            text = "待办提醒 1.2.0",
                             style = MaterialTheme.typography.titleMedium,
                             color = Ink,
                         )

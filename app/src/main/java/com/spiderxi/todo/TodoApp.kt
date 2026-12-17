@@ -26,10 +26,6 @@ class TodoApp : Application() {
         settingsStore = SettingsStore(this)
         notificationHelper = NotificationHelper(this)
         scheduler = ReminderScheduler(this, settingsStore)
-        // v1.0.0 shipped a daily summary. Remove any alarm/notification that
-        // may still be pending after an in-place upgrade.
-        scheduler.cancelLegacyDailyReminder()
-        notificationHelper.cancelLegacyDailyNotification()
     }
 
     fun notifyDataChanged() {

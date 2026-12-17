@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Event
@@ -138,13 +139,33 @@ fun TaskCard(
             }
             if (!hideDetails) {
                 Spacer(Modifier.width(8.dp))
-                val reminderActive = task.hasActiveReminder()
-                Icon(
-                    imageVector = Icons.Rounded.Alarm,
-                    contentDescription = if (reminderActive) "已开启闹钟" else "未开启闹钟",
-                    tint = if (reminderActive) Primary else Hairline,
-                    modifier = Modifier.size(18.dp),
-                )
+                val notificationActive = task.hasActiveReminder()
+                val calendarActive = task.calendarEventEnabled && !task.completed
+                if (notificationActive) {
+                    Icon(
+                        imageVector = Icons.Rounded.Alarm,
+                        contentDescription = "已开启通知提醒",
+                        tint = Primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                if (calendarActive) {
+                    if (notificationActive) Spacer(Modifier.width(3.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.CalendarMonth,
+                        contentDescription = "已开启系统日历事件提醒",
+                        tint = Primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                if (!notificationActive && !calendarActive) {
+                    Icon(
+                        imageVector = Icons.Rounded.Alarm,
+                        contentDescription = "未开启提醒",
+                        tint = Hairline,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }

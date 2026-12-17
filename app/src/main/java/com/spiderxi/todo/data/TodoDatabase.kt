@@ -28,6 +28,10 @@ class TodoDatabase(context: Context) :
                 due_date INTEGER,
                 reminder_minutes INTEGER,
                 reminder_enabled INTEGER NOT NULL DEFAULT 0,
+                calendar_event_enabled INTEGER NOT NULL DEFAULT 0,
+                calendar_event_date INTEGER,
+                calendar_event_minutes INTEGER,
+                calendar_event_id INTEGER,
                 priority INTEGER NOT NULL DEFAULT 1,
                 completed INTEGER NOT NULL DEFAULT 0,
                 completed_at INTEGER,
@@ -58,12 +62,20 @@ class TodoDatabase(context: Context) :
                 arrayOf<Any>(System.currentTimeMillis()),
             )
         }
+        if (oldVersion < 3) {
+            db.execSQL(
+                "ALTER TABLE $TABLE_TASKS ADD COLUMN calendar_event_enabled INTEGER NOT NULL DEFAULT 0",
+            )
+            db.execSQL("ALTER TABLE $TABLE_TASKS ADD COLUMN calendar_event_date INTEGER")
+            db.execSQL("ALTER TABLE $TABLE_TASKS ADD COLUMN calendar_event_minutes INTEGER")
+            db.execSQL("ALTER TABLE $TABLE_TASKS ADD COLUMN calendar_event_id INTEGER")
+        }
     }
 
     companion object {
         const val TABLE_TASKS = "tasks"
         const val TABLE_GROUPS = "groups"
         private const val DB_NAME = "todo.db"
-        private const val DB_VERSION = 2
+        private const val DB_VERSION = 3
     }
 }

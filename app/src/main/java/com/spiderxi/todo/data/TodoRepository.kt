@@ -116,6 +116,23 @@ class TodoRepository(context: Context) {
     }
 
     @Synchronized
+    fun updateCalendarEventId(id: Long, eventId: Long?): Boolean {
+        val values = ContentValues().apply {
+            if (eventId == null) {
+                putNull("calendar_event_id")
+            } else {
+                put("calendar_event_id", eventId)
+            }
+        }
+        return writable.update(
+            TodoDatabase.TABLE_TASKS,
+            values,
+            "_id = ?",
+            arrayOf(id.toString()),
+        ) > 0
+    }
+
+    @Synchronized
     fun getGroups(): List<String> {
         val result = mutableListOf<String>()
         readable.query(
@@ -203,6 +220,10 @@ class TodoRepository(context: Context) {
         put("due_date", dueDate)
         put("reminder_minutes", reminderMinutes)
         put("reminder_enabled", if (reminderEnabled) 1 else 0)
+        put("calendar_event_enabled", if (calendarEventEnabled) 1 else 0)
+        put("calendar_event_date", calendarEventDate)
+        put("calendar_event_minutes", calendarEventMinutes)
+        put("calendar_event_id", calendarEventId)
         put("priority", priority.value)
         put("completed", if (completed) 1 else 0)
         put("completed_at", completedAt)
@@ -221,6 +242,22 @@ class TodoRepository(context: Context) {
             dueDate = if (isNull(dueDateIndex)) null else getLong(dueDateIndex),
             reminderMinutes = if (isNull(reminderMinutesIndex)) null else getInt(reminderMinutesIndex),
             reminderEnabled = getInt(getColumnIndexOrThrow("reminder_enabled")) != 0,
+            calendarEventEnabled = getInt(getColumnIndexOrThrow("calendar_event_enabled")) != 0,
+            calendarEventDate = if (isNull(getColumnIndexOrThrow("calendar_event_date"))) {
+                null
+            } else {
+                getLong(getColumnIndexOrThrow("calendar_event_date"))
+            },
+            calendarEventMinutes = if (isNull(getColumnIndexOrThrow("calendar_event_minutes"))) {
+                null
+            } else {
+                getInt(getColumnIndexOrThrow("calendar_event_minutes"))
+            },
+            calendarEventId = if (isNull(getColumnIndexOrThrow("calendar_event_id"))) {
+                null
+            } else {
+                getLong(getColumnIndexOrThrow("calendar_event_id"))
+            },
             priority = TaskPriority.fromValue(getInt(getColumnIndexOrThrow("priority"))),
             completed = getInt(getColumnIndexOrThrow("completed")) != 0,
             completedAt = if (isNull(completedAtIndex)) null else getLong(completedAtIndex),
