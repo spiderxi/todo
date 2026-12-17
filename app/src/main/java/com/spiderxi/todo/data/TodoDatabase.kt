@@ -1,0 +1,60 @@
+package com.spiderxi.todo.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+
+class TodoDatabase(context: Context) :
+    SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
+
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE $TABLE_GROUPS (
+                _id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE,
+                sort_order INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE $TABLE_TASKS (
+                _id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                note TEXT NOT NULL DEFAULT '',
+                group_name TEXT NOT NULL DEFAULT '$FALLBACK_GROUP',
+                due_date INTEGER,
+                reminder_minutes INTEGER,
+                reminder_enabled INTEGER NOT NULL DEFAULT 0,
+                priority INTEGER NOT NULL DEFAULT 1,
+                completed INTEGER NOT NULL DEFAULT 0,
+                created_at INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL("CREATE INDEX idx_tasks_group ON $TABLE_TASKS(group_name)")
+        db.execSQL("CREATE INDEX idx_tasks_due_date ON $TABLE_TASKS(due_date)")
+
+        DEFAULT_GROUPS.forEachIndexed { index, name ->
+            val values = ContentValues().apply {
+                put("name", name)
+                put("sort_order", index)
+            }
+            db.insert(TABLE_GROUPS, null, values)
+        }
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // First schema version. Future migrations go here.
+    }
+
+    companion object {
+        const val TABLE_TASKS = "tasks"
+        const val TABLE_GROUPS = "groups"
+        private const val DB_NAME = "todo.db"
+        private const val DB_VERSION = 1
+    }
+}
+
