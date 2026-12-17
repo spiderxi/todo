@@ -182,6 +182,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - 为了在 Android 13+ 上免去手动授权，清单中同时声明了 `USE_EXACT_ALARM`。Google Play 对这个权限的审核较严格，计划上架时建议只保留 `SCHEDULE_EXACT_ALARM`，继续使用「设置 → 精确闹钟」引导用户授权。
 - 暂不支持重复任务、云端同步、多人共享、农历/法定节假日显示。
 - 数据保存在本机，卸载 App 会删除数据；当前没有导出/导入备份功能。
+- 卸载 App 不会删除已经写入系统日历的事件；如需清理，请在系统日历中手动删除。
 
 ## 1.2.0 说明
 
