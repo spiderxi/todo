@@ -5,11 +5,14 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.spiderxi.todo.MainActivity
 import com.spiderxi.todo.data.SettingsStore
 import com.spiderxi.todo.data.Task
 
 /**
- * Schedules exact alarms through AlarmManager. If exact-alarm access has been
+ * Schedules reminder alarms through AlarmManager. When exact-alarm access is
+ * available, setAlarmClock() is used: the system treats it as a user-visible
+ * alarm and never shifts its delivery time. If exact-alarm access has been
  * revoked, alarms fall back to inexact delivery instead of crashing.
  */
 class ReminderScheduler(
@@ -106,9 +109,11 @@ class ReminderScheduler(
             alarmManager.canScheduleExactAlarms()
         if (canUseExact) {
             try {
-                alarmManager.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    triggerAtMillis,
+                alarmManager.setAlarmClock(
+                    AlarmManager.AlarmClockInfo(
+                        triggerAtMillis,
+                        alarmShowPendingIntent(),
+                    ),
                     pendingIntent,
                 )
                 return
@@ -120,6 +125,18 @@ class ReminderScheduler(
             AlarmManager.RTC_WAKEUP,
             triggerAtMillis,
             pendingIntent,
+        )
+    }
+
+    private fun alarmShowPendingIntent(): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return PendingIntent.getActivity(
+            context,
+            ReminderContract.REQUEST_SHOW_ALARM,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
 

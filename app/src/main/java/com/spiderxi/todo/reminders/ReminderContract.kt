@@ -24,6 +24,7 @@ object ReminderContract {
     const val REQUEST_OPEN_SETTINGS = 703
 
     const val REQUEST_TEST_ALARM = 711
+    const val REQUEST_SHOW_ALARM = 712
 
     const val SNOOZE_DELAY_MS = 10 * 60 * 1000L
     private const val TASK_BUCKET = 100_000L

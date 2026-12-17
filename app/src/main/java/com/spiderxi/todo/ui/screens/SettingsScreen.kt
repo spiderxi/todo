@@ -158,11 +158,17 @@ fun SettingsScreen(
                     HorizontalDivider(color = Hairline)
                 }
                 Text(
-                    text = "部分手机还会限制后台自启动或省电策略。如果提醒偶尔延迟，可以在系统设置中允许本应用自启动，并关闭针对本应用的省电限制。",
+                    text = "小米/红米等系统可能会在后台清理应用：请开启“自启动”，把省电策略设为“无限制”，并在最近任务中锁定本应用。划掉后台通常不影响本地提醒；但系统若禁止后台唤醒仍可能收不到。“强行停止”会清除已安排的提醒，重新打开一次 App 后才能恢复。",
                     style = MaterialTheme.typography.bodySmall,
                     color = Muted,
                     modifier = Modifier.padding(vertical = 12.dp),
                 )
+                TextButton(
+                    onClick = { openApplicationDetailsSettings(context) },
+                    modifier = Modifier.align(Alignment.End),
+                ) {
+                    Text("打开应用信息")
+                }
             }
         }
 
@@ -178,7 +184,7 @@ fun SettingsScreen(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = if (permissions.notifications) {
-                            "安排一条 10 秒后的测试通知，用来确认声音、振动和通知都正常。"
+                            "安排一条 10 秒后的测试通知；安排后可划掉后台再等待，10 秒后仍应收到提醒（“强行停止”除外）。"
                         } else {
                             "请先在上方开启通知权限，再测试提醒。"
                         },
@@ -226,7 +232,7 @@ fun SettingsScreen(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "待办提醒 1.3.0",
+                            text = "待办提醒 1.3.1",
                             style = MaterialTheme.typography.titleMedium,
                             color = Ink,
                         )
